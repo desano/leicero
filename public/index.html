@@ -377,8 +377,16 @@ function died(o,by,wi){gore(o.x,o.y,130,o.vx,o.vy,3.1);const B=g.bl/100;for(let 
 
 /* ---------- kret ---------- */
 const hitB=(x,y)=>{for(let j=-5;j<=5;j++)for(const i of[-3,0,3])if(sol(x+i,y+j))return true;return false};
-function spawn(m){let best=null,bs=-1;for(let i=0;i<60;i++){const x=20+Math.random()*(W-40)|0,y=20+Math.random()*(H-50)|0;if(hitB(x,y))continue;let gd=0;for(let j=6;j<70;j++)if(sol(x,y+j)){gd=1;break}let d=300;for(const o of moles.values())if(o!==m&&o.hp>0)d=Math.min(d,Math.hypot(o.x-x,o.y-y));d+=gd*140;if(d>bs){bs=d;best=[x,y]}}
- best??=[40+Math.random()*(W-80)|0,40+Math.random()*(H-80)|0];if(g.rw)m.load=rnd5(m.bot);else if(m===me)m.load=[...cfg.load];else if(m.bot&&m.ld)m.load=m.ld;m.w=0;m.x=best[0];m.y=best[1];m.vx=m.vy=0;m.hp=100;m.hk=0;m.sp=70;m.last=null;m.am=m.load.map(i=>G[i].am);m.rl=m.load.map(()=>0);m.cd=12;if(hitB(m.x,m.y))carveOut(m.x,m.y,9)}
+/* kret ma gdzie się ruszyć: wolne miejsce i luz w poziomie albo w górę */
+const roomy=(x,y)=>!hitB(x,y)&&(!hitB(x-4,y)||!hitB(x+4,y))&&!hitB(x,y-3);
+/* czy w promieniu r jest nieniszczalna skała (typ 2), której carve nie usunie */
+const hard=(x,y,r)=>{for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++)if(i*i+j*j<=r*r&&at((x+i)|0,(y+j)|0)===2)return true;return false};
+/* zablokowany kret: najbliższe wolne miejsce w promieniu 80 px, a jak go nie ma, wykop jamę */
+function unstick(m){for(let r=3;r<=80;r+=3)for(let a=0;a<16;a++){const x=m.x+Math.cos(a/8*Math.PI)*r,y=m.y+Math.sin(a/8*Math.PI)*r;if(x>8&&x<W-8&&y>8&&y<H-10&&roomy(x,y)){m.x=x;m.y=y;m.vx=m.vy=0;m.hk=0;return}}
+ if(!hard(m.x,m.y,12)){carveOut(m.x,m.y,12);return}const s=spot(m);m.x=s[0];m.y=s[1];m.vx=m.vy=0;m.hk=0}
+function spot(m){let best=null,bs=-1;for(let i=0;i<300;i++){const x=20+Math.random()*(W-40)|0,y=20+Math.random()*(H-50)|0;if(!roomy(x,y))continue;let gd=0;for(let j=6;j<70;j++)if(sol(x,y+j)){gd=1;break}let d=300;for(const o of moles.values())if(o!==m&&o.hp>0)d=Math.min(d,Math.hypot(o.x-x,o.y-y));d+=gd*140;if(d>bs){bs=d;best=[x,y]}}
+ if(!best){for(let i=0;i<200&&!best;i++){const x=40+Math.random()*(W-80)|0,y=40+Math.random()*(H-80)|0;if(!hard(x,y,14))best=[x,y]}best??=[W/2|0,40];carveOut(best[0],best[1],14)}return best}
+function spawn(m){const best=spot(m);if(g.rw)m.load=rnd5(m.bot);else if(m===me)m.load=[...cfg.load];else if(m.bot&&m.ld)m.load=m.ld;m.w=0;m.x=best[0];m.y=best[1];m.vx=m.vy=0;m.hp=100;m.hk=0;m.sp=70;m.last=null;m.am=m.load.map(i=>G[i].am);m.rl=m.load.map(()=>0);m.cd=12;m.stk=0}
 function hook(m){m.hk=1;m.hx=m.x;m.hy=m.y;m.hvx=Math.cos(m.a)*7+m.vx;m.hvy=Math.sin(m.a)*7+m.vy;m.ho=null;m.hc=0;sfx('hook',m.x,m.y)}
 function stepMole(m){const I=m.in;
  if(m.hp<=0){if(--m.wt<=0&&g.ph===0)spawn(m);return}
@@ -403,6 +411,8 @@ function stepMole(m){const I=m.in;
  for(let s=0;s<n;s++){const nx=m.x+m.vx/n;if(!hitB(nx,m.y))m.x=nx;else{let up=0;for(let u=1;u<=4;u++)if(!hitB(nx,m.y-u)){up=u;break}if(up&&Math.abs(m.vx)<2.4&&m.vy>-1.2){m.x=nx;m.y-=up*.5;if(hitB(m.x,m.y))m.y-=up*.5+.01}else m.vx*=Math.abs(m.vx)>.8?-.35:0}
   const ny=m.y+m.vy/n;if(!hitB(m.x,ny))m.y=ny;else m.vy*=Math.abs(m.vy)>.9?-.3:0}
  if(hitB(m.x,m.y))for(let u=1;u<8;u++)if(!hitB(m.x,m.y-u)){m.y-=u;break}
+ /* kret zaklinowany w skale z każdej strony dłużej niż pół sekundy: przenieś go w najbliższe wolne miejsce */
+ if(hitB(m.x,m.y)||hitB(m.x-2,m.y)&&hitB(m.x+2,m.y)&&hitB(m.x,m.y-2)&&hitB(m.x,m.y+2)){if(++m.stk>30){m.stk=0;unstick(m)}}else m.stk=0;
  for(const p of g.p)if(!got.includes(p[0])&&m.hp<100&&Math.hypot(p[1]-m.x,p[2]-m.y)<10){got.push(p[0]);if(got.length>8)got.shift();m.hp=Math.min(100,m.hp+35);sfx('heal',m.x,m.y);for(let i=0;i<10;i++)part(m.x,m.y,Math.random()*2-1,-Math.random()*1.5,30,'#7dff9b')}
  if(g.md===2&&g.f&&g.f[2]===m.key&&g.ph===0)m.t++}
 function stepRemote(m){if(m.ht>0)m.ht--;if(m.fl>0)m.fl--;if(m.hp<=0)return;m.x+=m.vx;m.y+=m.vy;m.tx+=m.vx;m.ty+=m.vy;m.vy+=.01;const d=Math.hypot(m.tx-m.x,m.ty-m.y),f=d>50?1:.22;m.x+=(m.tx-m.x)*f;m.y+=(m.ty-m.y)*f;if(Math.abs(m.vx)>.15)m.an+=.16}
